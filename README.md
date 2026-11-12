@@ -13,7 +13,7 @@ ww3 **WorkBuddy 双区渠道插件** —— 扫码登录（设备流 state 轮�
 
 ## 构建
 
-本仓**独立可构建**，不依赖 ww3 主仓或工作区脚本：
+本仓**独立可构建**，自带 `internal/protocol/` 副本，不依赖 ww3 主仓、其他渠道插件或工作区脚本：
 
 ```bash
 bash build.sh                              # → dist/workbuddy-ext.exe（本机平台）
@@ -70,12 +70,20 @@ curl -L -o ww3-conformance.exe \
 4. 生成注册表条目（每个平台一条 `versions[]`）并以 PR 形式提到
    [`ww3-ext-registry`](https://github.com/wild-work3/ww3-ext-registry)。
 
-构建/校验/提 PR **全部在 CI 完成**，本地不做交叉编译（理由见仓库 `docs/渠道插件全平台发布说明.md`）。
+全平台构建/校验/提 PR **由本仓 CI 完成**，本地不做交叉编译；
+`docs/渠道插件全平台发布说明.md` 属主程序工作区内部资料，**不随本仓发布**，构建方式以本仓 `build.sh --help` 为准。
 
 注册表只强制要求 `repo` / `version` / `file` / `sha256`；准入摘要属**可选**信息，
 第 3~4 步失败不会阻断发布（摘要只是让面板多显示一个徽章与能力矩阵）。
 
-## 契约
+## 相关仓库与契约
+
+以下仓库分别负责集成、契约、分发和可选自检，**本插件独立构建不依赖它们或其他插件**：
+
+- [主程序 wild-work3](https://github.com/wild-work3/wild-work3)：gateway / core 与官方样板插件。
+- [协议契约 ww3-protocol](https://github.com/wild-work3/ww3-protocol)：文档、Schema、样例及 Go 参考实现；本仓内置协议副本。
+- [插件市场 ww3-ext-registry](https://github.com/wild-work3/ww3-ext-registry)：注册文件，也支持手动安装。
+- [契约验证工具 ww3-conformance](https://github.com/wild-work3/ww3-conformance)：独立自检 CLI，摘要属可选发布信息。
 
 - 插件协议：[`ww3-protocol/docs/PLUGIN_PROTOCOL.md`](https://github.com/wild-work3/ww3-protocol/blob/main/docs/PLUGIN_PROTOCOL.md)
 - 对话流式契约：[`IPC_CHAT.md`](https://github.com/wild-work3/ww3-protocol/blob/main/docs/IPC_CHAT.md)
