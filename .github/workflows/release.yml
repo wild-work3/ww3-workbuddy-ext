@@ -52,7 +52,9 @@ jobs:
           tag="${{ github.event.inputs.tag }}"
           [ -n "$tag" ] || tag="$GITHUB_REF_NAME"
           [[ "$tag" == v* ]] || tag="v$tag"
-          ver=$(go run . manifest --out - | python3 -c 'import json,sys; print(json.load(sys.stdin)["version"])')
+          go run . manifest --out manifest.release.json
+          ver=$(python3 -c 'import json; print(json.load(open("manifest.release.json", encoding="utf-8"))["version"])')
+          rm -f manifest.release.json
           [ "$tag" = "v$ver" ] || { echo "tag $tag 与 manifest v$ver 不符"; exit 1; }
           echo "RELEASE_TAG=$tag" >> "$GITHUB_ENV"
 
