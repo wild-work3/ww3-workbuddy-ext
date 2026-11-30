@@ -5,7 +5,7 @@ ww3 **WorkBuddy 双区渠道插件** —— 扫码登录（设备流 state 轮�
 | 项 | 值 |
 |---|---|
 | 插件 ID | `workbuddy` |
-| 类型 | `channel`（渠道插件） |
+| 插槽 | `model`（声明 `chat.generate`；W3-71 不再有插件 kind） |
 | 命名空间前缀 | `workbuddy`（国内版）、`workbuddyai`（国际版） |
 | 认证范式 | `device_poll`（[AUTH_FLOW.md](https://github.com/wild-work3/ww3-protocol/blob/main/docs/AUTH_FLOW.md)） |
 | 协议 | IPC 协议 v1（`protocol: {min:1, max:1}`） |
@@ -49,12 +49,12 @@ curl -L -o ww3-conformance.exe \
 
 ## 数据目录
 
-插件数据根由调用方（core）通过 `--data` 注入，缺省是 exe 所在目录：
+集成运行时 core 给所有插件传同一个 `<安装根>/data` 根（W3-58）；独立运行时可通过 `--data` 指定，缺省 `$WW3_DATA`，再缺省 exe 所在目录：
 
 ```
 <data>/auths/     凭据（与旧版 wild-work.exe 的 auths/ 格式可互换）
 <data>/logs/      日志
-<data>/stat/      插件自记流水
+<data>/stats/     插件自记流水（平铺 `plugin@workbuddy@YYYYMMDD.jsonl`）
 ```
 
 凭据按区域分文件（`auths/workbuddy-<标识>.json` / `auths/workbuddyai-<标识>.json`）——
@@ -62,7 +62,7 @@ curl -L -o ww3-conformance.exe \
 
 ## 发布
 
-打 tag 触发 `.github/workflows/release.yml`：
+发布包根只有可执行文件，不含 `manifest.json`（清单由 `manifest` 命令自报）；`dist/manifest.json` 仅供 CI/注册表使用。打 tag 触发 `.github/workflows/release.yml`：
 
 1. **6 平台矩阵构建**（`windows`/`linux`/`darwin` × `amd64`/`arm64`，全在 `ubuntu-latest` 上交叉编译）；
 2. 汇总发 GitHub Release（`workbuddy-<ver>-<os>-<arch>.zip` + `.sha256`）；

@@ -106,6 +106,15 @@ func (a *Auth) Unixtime() int64 { return a.ExpiresAt }
 
 // Region 返回该凭据实际所属区域（domain 优先，缺省用登录时的区域）。
 func (a *Auth) RegionOf() string {
+	// 文件名前缀是区域第一事实（W3-21 起凭据文件名 = <region>-<uid>）：
+	// 部分凭据（旧版迁移/粘贴导入）文件体里没有 domain/region，只能靠文件名区分。
+	if strings.HasPrefix(a.AuthFile, RegionGlobal+"-") {
+		return RegionGlobal
+	}
+	if strings.HasPrefix(a.AuthFile, RegionCN+"-") {
+		return RegionCN
+	}
+	// 文件体兑底（domain 指向哪个端点就是哪个区）
 	d := strings.ToLower(a.Domain)
 	if strings.Contains(d, "workbuddy.ai") {
 		return RegionGlobal
@@ -225,12 +234,18 @@ func (c *Client) doJSON(ctx context.Context, method, fullURL string, h http.Head
 		return err
 	}
 	req.Header = h
+	if Trace != nil { // W3-59：控制面请求也落盘（额度/模型/签到出问题时同样要复盘）
+		b, _ := json.Marshal(body)
+		c.traceReq(fullURL, h, b)
+	}
 	resp, err := c.HTTP.Do(req)
 	if err != nil {
+		c.traceJSON(fullURL, 0, nil, err)
 		return &Error{Kind: kindOfNetErr(err), Msg: err.Error()}
 	}
 	defer resp.Body.Close()
 	raw, _ := io.ReadAll(io.LimitReader(resp.Body, 4<<20))
+	c.traceJSON(fullURL, resp.StatusCode, raw, nil)
 	if resp.StatusCode >= 300 {
 		return &Error{Kind: Classify(resp.StatusCode, string(raw)), Status: resp.StatusCode,
 			Msg: fmt.Sprintf("upstream http %d: %s", resp.StatusCode, truncate(string(raw), 300))}

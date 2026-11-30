@@ -3,8 +3,8 @@
 // 双区合并：一个插件同时服务国内版（前缀 workbuddy）与国际版（前缀 workbuddyai），
 // 由渠道配置的 region 决定实例属于哪个区；两区共用 internal/wb 的上游实现。
 //
-// 运行形态（W3-20）：`call` 一次性（stdin 一条 invoke → 事件 + result → 退出）
-// 与 `stdio` 常连；两者共用 registry()，core 一律用 call，无常驻进程。
+// 运行形态（W3-20/W3-65）：只有 `call`（stdin 一条 invoke → 事件 + result → 退出），
+// 单一份 registry()，core 一律用它，无常驻进程。
 package channel
 
 import (
@@ -54,18 +54,16 @@ func Manifest() meta.Manifest {
 			{ID: "workbuddy", Name: "WorkBuddyCN", Config: map[string]any{"region": "workbuddy"}},
 			{ID: "workbuddyai", Name: "WorkBuddyAI", Config: map[string]any{"region": "workbuddyai"}},
 		},
-		Version: "1.0.0",
-		Kind:    "channel",
+		Version: "1.0.1",
 		Protocol: meta.ProtocolRng{
 			Min: 1, Max: 1,
 		},
 		Execution: meta.Execution{
-			// W3-20：控制面与会话面都走一次性进程（core 每次调用 spawn 一个，结束即回收）。
+			// W3-20/W3-65：控制面与会话面都走一次性进程（core 每次调用 spawn 一个，结束即回收）。
 			// MaxWorkers 限制同一插件的并发进程数，防止面板批量操作瞬间拉起一串进程。
-			Control:            plugin.ModeCall,
-			Conversation:       plugin.ModeCall,
-			MaxWorkers:         4,
-			IdleTimeoutSeconds: 0, // 无常驻进程，无空闲回收概念
+			Control:      plugin.ModeCall,
+			Conversation: plugin.ModeCall,
+			MaxWorkers:   4,
 		},
 		Capabilities: meta.Capabilities{
 			Control: []string{
@@ -96,23 +94,22 @@ type Daemon struct {
 // NewDaemon 创建控制面（dataDir 由 core 通过 --data 注入）。
 func NewDaemon(dataDir string) *Daemon {
 	st := wb.NewStore(dataDir)
-	return &Daemon{store: st, login: wb.NewLoginManager(st), stat: stat.Open(dataDir)}
+	return &Daemon{store: st, login: wb.NewLoginManager(st), stat: stat.OpenFor(dataDir, PluginID)}
 }
 
-// Serve 运行插件（call 或 stdio 两种形态，共用同一份方法表）。
+// Serve 运行插件（唯一形态 call，W3-65）。
 //
-// dataDir 是插件数据目录（<data>/{auths,logs,stat}）；core 通过 --data 传入插件根目录。
-func Serve(ctx context.Context, mode, dataDir string, in io.Reader, out io.Writer) error {
+// dataDir 是插件数据目录（<data>/{auths,logs,stats}）；core 通过 --data 传入插件根目录。
+func Serve(ctx context.Context, dataDir string, in io.Reader, out io.Writer) error {
 	r := registry(NewDaemon(dataDir))
-	switch mode {
-	case plugin.ModeCall:
-		return r.ServeOnce(ctx, in, out)
-	default:
-		return r.ServeStdio(ctx, in, out)
-	}
+	// 请求/响应落盘（W3-59）：WW3_TRACE=1 时把 invoke 参数、每条事件、result 写进
+	// <data>/logs/trace@workbuddy@<date>.jsonl，联调复盘时能看清「core 发了什么、我们回了什么」。
+	r.SetTrace(cli.Trace(dataDir, PluginID))
+	wb.Trace = cli.Trace(dataDir, PluginID) // 上游 HTTP 请求/响应也落同一份 trace
+	return r.ServeOnce(ctx, in, out)
 }
 
-// registry 组装完整方法表（控制面 + 会话面；两种运行形态共用）。
+// registry 组装完整方法表（控制面 + 会话面；call 形态）。
 func registry(d *Daemon) *plugin.Registry {
 	r := plugin.New()
 	// 生命周期四件套（initialize/capabilities.list/ping/health.check/shutdown）统一由 SDK 注册
@@ -324,12 +321,22 @@ func (d *Daemon) account(ctx context.Context, cfg Config, name string) (*wb.Auth
 		c.Endpoints = wb.OverrideBase(c.Endpoints, cfg.BaseURL)
 	}
 	if picked.Expired() && picked.RefreshToken != "" {
+		if Log != nil {
+			Log.Infof("凭据已过期，尝试刷新 uid=%s region=%s", picked.UID, reg)
+		}
 		na, err := c.Refresh(ctx, picked)
 		if err != nil {
+			if Log != nil {
+				Log.Errorf("刷新凭据失败 uid=%s region=%s kind=%s: %v", picked.UID, reg, wb.ErrKindOf(err), err)
+			}
 			return nil, nil, err
 		}
 		if err := d.store.Save(na); err != nil {
-			Log.Errorf("刷新后写回凭据失败: %v", err)
+			if Log != nil {
+				Log.Errorf("刷新后写回凭据失败: %v", err)
+			}
+		} else if Log != nil {
+			Log.Infof("凭据刷新成功并已写回 uid=%s region=%s", na.UID, reg)
 		}
 		picked = na
 	}
@@ -386,7 +393,15 @@ func (d *Daemon) creditsGet(ctx context.Context, p Raw) (Raw, *Err) {
 	}
 	balance, items, err := c.Balance(ctx, acct)
 	if err != nil {
+		if Log != nil {
+			// 额度查询失败很常见（上游 401/风控），但以前完全静默——排障时看不出发生过。
+			Log.Errorf("credits.get 失败 uid=%s region=%s kind=%s: %v",
+				acct.UID, acct.RegionOf(), wb.ErrKindOf(err), err)
+		}
 		return mustJSON(map[string]any{"balance": nil, "items": []meta.ResourceItem{}}), nil
+	}
+	if Log != nil {
+		Log.Debugf("credits.get uid=%s balance=%v items=%d", acct.UID, balance, len(items))
 	}
 	if items == nil {
 		items = []meta.ResourceItem{}

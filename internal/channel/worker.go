@@ -3,6 +3,8 @@ package channel
 import (
 	"context"
 	"encoding/json"
+	"fmt"
+	"time"
 
 	"wild-work3/workbuddy-ext/internal/protocol/chat"
 	"wild-work3/workbuddy-ext/internal/protocol/errkind"
@@ -40,21 +42,38 @@ func (d *Daemon) generate(ctx context.Context, p Raw, emit plugin.Emit) (Raw, *E
 		cfg.Timeout = 300
 	}
 
+	start := time.Now()
 	acct, c, err := d.account(ctx, cfg, req.AccountUID)
 	if err != nil {
 		k := wb.ErrKindOf(err)
 		return nil, errf(string(k), scopeOfKind(k), "%v", err)
 	}
 	if Log != nil {
-		// 零 token 落盘红线：只记 uid/nickname/model，绝不打印 accessToken。
-		Log.Infof("上游对话 uid=%s region=%s model=%s msgs=%d tools=%d",
-			acct.UID, acct.RegionOf(), req.Model, len(req.Messages), len(req.Tools))
+		// W3-59：摘要行（DEBUG 级，`--trace` 之外也能看到骨架）。
+		// 注意：摘要只记事实字段，正文与凭据一律不进普通日志（trace 才落全文）。
+		Log.Infof("chat.generate uid=%s region=%s model=%s msgs=%d tools=%d stream=%v",
+			acct.UID, acct.RegionOf(), req.Model, len(req.Messages), len(req.Tools), req.Stream)
+		Log.Debugf("chat.generate 请求体摘要: roles=%s max_tokens=%v effort=%q conv=%s",
+			roleSummary(req.Messages), derefInt(req.MaxTokens), req.ReasoningEffort, req.ConversationID)
 	}
 
 	// plugin.Emit 的 payload 是 any，wb.Emitter 是 map；这里桥接一层（插件内部统一用 map 组装字段）。
 	u, err := c.ChatStream(ctx, acct, &req, wb.Emitter(func(event string, payload map[string]any) error {
 		return emit(event, payload)
 	}))
+	if Log != nil {
+		// 结果侧摘要：耗时与 token。正文由 trace 负责，普通日志只留事实。
+		if err != nil {
+			Log.Errorf("chat.generate 失败 model=%s kind=%s 耗时=%dms: %v",
+				req.Model, wb.ErrKindOf(err), time.Since(start).Milliseconds(), err)
+		} else {
+			tokens := "0/0"
+			if u != nil {
+				tokens = fmt.Sprintf("%d/%d", u.PromptTokens, u.CompletionTokens)
+			}
+			Log.Infof("chat.generate 完成 model=%s tokens=%s 耗时=%dms", req.Model, tokens, time.Since(start).Milliseconds())
+		}
+	}
 	if err != nil {
 		if ctx.Err() != nil {
 			return nil, errf(errkind.Cancel, errkind.ScopeRequest, "请求已取消")

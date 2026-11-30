@@ -5,7 +5,7 @@
 #   --target 交叉编译目标（windows|linux|darwin / amd64|arm64），缺省 = 本机
 #   --clean  只清本仓 dist/ 里的产物（不动运行数据目录）
 #   --debug  保留符号表/DWARF 与本机路径，便于本地排障
-#   --zip    再打一个插件包 dist/<id>-<version>-<os>-<arch>.zip（包根 = exe + manifest.json）
+#   --zip    再打一个插件包 dist/<id>-<version>-<os>-<arch>.zip（包根只有 exe）
 #
 # 包名带平台后缀是强制约定（W3-55）：同一版本号要为 6 个平台各发一个包，
 # 注册文件的 versions[].file 靠它区分。单一可执行文件在各平台的形态：
@@ -33,7 +33,7 @@ while [ $# -gt 0 ]; do
           rm -f "$f" 2>/dev/null || echo "[clean] 进程占用，跳过：$(basename "$f")"
         fi
       done
-      rm -rf "$OUT/.data"; shift ;;
+      shift ;;
     --debug) BUILD_FLAGS=(); shift ;;
     --zip)   DO_ZIP=1; shift ;;
     -h|--help) sed -n '2,17p' "$SELF"; exit 0 ;;
@@ -48,8 +48,8 @@ else
   GOOS_T=$(go env GOOS); GOARCH_T=$(go env GOARCH)
 fi
 case "$GOOS_T/$GOARCH_T" in
-  */*) ;;
-  *) echo "--target 格式应为 os/arch（如 linux/arm64）" >&2; exit 2 ;;
+  windows/amd64|windows/arm64|linux/amd64|linux/arm64|darwin/amd64|darwin/arm64) ;;
+  *) echo "--target 只支持 windows/linux/darwin × amd64/arm64" >&2; exit 2 ;;
 esac
 
 EXE="$STEM"
@@ -72,9 +72,8 @@ if [ "$DO_ZIP" = 1 ]; then
     go build "${BUILD_FLAGS[@]}" -o "$MF_BIN" "$PKG"
     CLEAN_MF=1
   fi
-  # 临时数据根：插件 `--data` 缺省是 exe 所在目录，不掺会把 logs/ 落在 dist/ 里
-  WW3_DATA="$OUT/.data" "$MF_BIN" manifest --out "$OUT/manifest.json"
-  rm -rf "$OUT/.data"
+  # manifest 必须无副作用；仅用于 CI/注册表，不能装入插件包。
+  "$MF_BIN" manifest --out "$OUT/manifest.json"
   [ "$CLEAN_MF" = 1 ] && rm -f "$MF_BIN"
   id=$(sed -n 's/.*"id":[[:space:]]*"\([^"]*\)".*/\1/p' "$OUT/manifest.json" | head -1)
   ver=$(sed -n 's/.*"version":[[:space:]]*"\([^"]*\)".*/\1/p' "$OUT/manifest.json" | head -1)
@@ -85,7 +84,7 @@ if [ "$DO_ZIP" = 1 ]; then
   ZIPPER=$(command -v zip || true)
   [ -n "$ZIPPER" ] || ZIPPER=$(command -v bsdtar || true)
   if [ -z "$ZIPPER" ]; then
-    for t in /c/Windows/System32/tar.exe "$SYSTEMROOT/System32/tar.exe"; do
+    for t in /c/Windows/System32/tar.exe "${SYSTEMROOT:-}/System32/tar.exe"; do
       [ -f "$t" ] && ZIPPER="$t" && break
     done
   fi
@@ -94,8 +93,8 @@ if [ "$DO_ZIP" = 1 ]; then
   fi
   rm -f "$OUT/$pkgname"
   case "$ZIPPER" in
-    */zip) ( cd "$OUT" && "$ZIPPER" -q "$pkgname" "$EXE" manifest.json ) ;;
-    *)     ( cd "$OUT" && "$ZIPPER" -a -cf "$pkgname" "$EXE" manifest.json ) ;;
+    */zip) ( cd "$OUT" && "$ZIPPER" -q "$pkgname" "$EXE" ) ;;
+    *)     ( cd "$OUT" && "$ZIPPER" -a -cf "$pkgname" "$EXE" ) ;;
   esac
   if command -v sha256sum >/dev/null; then
     ( cd "$OUT" && sha256sum "$pkgname" | tee "$pkgname.sha256" )

@@ -6,7 +6,7 @@ import (
 )
 
 // Raw / Err 是 internal/protocol/jsonl 的类型别名：方法签名里出现十几次，
-// 用短名保持一屏内可读（call / stdio 两种运行形态共用同一份方法表）。
+// 用短名保持一屏内可读（call 方法表）。
 type Raw = jsonl.RawMessage
 type Err = jsonl.ErrObj
 

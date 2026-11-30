@@ -79,8 +79,12 @@ func (c *Client) ChatStream(ctx context.Context, a *Auth, req *chat.GenerateRequ
 		return nil, &Error{Kind: errkind.BadParams, Msg: "构造上游请求失败: " + err.Error()}
 	}
 	httpReq.Header = c.chatHeaders(a, conv, turn)
+	// W3-59：上游请求体与响应原始帧落盘（WW3_TRACE=1 时生效），联调复盘必需。
+	// 头信息由 Tracer 脱敏（Authorization/cookie 不进日志）。
+	c.traceReq(httpReq.URL.String(), httpReq.Header, raw)
 	resp, err := c.Stream.Do(httpReq)
 	if err != nil {
+		c.traceErr("upstream", err)
 		if ctx.Err() != nil {
 			return nil, &Error{Kind: errkind.Cancel, Msg: "请求已取消"}
 		}
@@ -89,9 +93,11 @@ func (c *Client) ChatStream(ctx context.Context, a *Auth, req *chat.GenerateRequ
 	defer resp.Body.Close()
 	if resp.StatusCode >= 300 {
 		msg, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
+		c.traceResp(resp.StatusCode, msg)
 		return nil, &Error{Kind: Classify(resp.StatusCode, string(msg)), Status: resp.StatusCode,
 			Msg: fmt.Sprintf("上游 %d: %s", resp.StatusCode, truncate(string(msg), 300))}
 	}
+	c.traceResp(resp.StatusCode, nil)
 
 	// 3) 逐帧解析（idle 看门狗用 ctx 超时实现：每次读到数据就重置计时）
 	u := &chat.Usage{}
@@ -118,6 +124,7 @@ func (c *Client) ChatStream(ctx context.Context, a *Auth, req *chat.GenerateRequ
 		if payload == "" {
 			continue
 		}
+		c.traceFrame(payload) // 上游原始 SSE 帧（复盘看「上游到底回了什么」）
 		if payload == "[DONE]" {
 			sawDone = true
 			break

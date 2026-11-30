@@ -205,6 +205,17 @@ func parseAuth(b []byte) (*Auth, error) {
 	return a, nil
 }
 
+// isCredName 判断凭据基名（去 .json）是否属于本插件（workbuddy- / workbuddyai- 前缀）。
+// 共享 auths 目录，按前缀认领本插件凭据（W3-58）。
+func isCredName(name string) bool {
+	for _, p := range []string{RegionCN, RegionGlobal} {
+		if strings.HasPrefix(name, p+"-") {
+			return true
+		}
+	}
+	return false
+}
+
 // List 列出全部凭据（按区域、标识排序；坏文件跳过不阻断）。
 func (s *Store) List() []Auth {
 	ents, err := os.ReadDir(s.Dir)
@@ -215,6 +226,9 @@ func (s *Store) List() []Auth {
 	for _, e := range ents {
 		name := e.Name()
 		if e.IsDir() || !strings.HasSuffix(name, ".json") || strings.HasSuffix(name, ".tmp") {
+			continue
+		}
+		if !isCredName(strings.TrimSuffix(name, ".json")) {
 			continue
 		}
 		a, err := s.readFile(filepath.Join(s.Dir, name))
