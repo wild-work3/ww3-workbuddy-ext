@@ -54,7 +54,7 @@ func Manifest() meta.Manifest {
 			{ID: "workbuddy", Name: "WorkBuddyCN", Config: map[string]any{"region": "workbuddy"}},
 			{ID: "workbuddyai", Name: "WorkBuddyAI", Config: map[string]any{"region": "workbuddyai"}},
 		},
-		Version: "1.0.1",
+		Version: "1.0.2",
 		Protocol: meta.ProtocolRng{
 			Min: 1, Max: 1,
 		},

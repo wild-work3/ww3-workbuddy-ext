@@ -32,35 +32,15 @@ env:
   CONFORMANCE_URL: https://github.com/wild-work3/ww3-conformance/releases/latest/download/ww3-conformance-linux-amd64
 
 jobs:
-  # ---- 1. 发布前门禁 ----
-  test:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
-        with:
-          go-version-file: go.mod
-          cache: true
-      - name: 单测与静态检查
-        run: |
-          go vet ./...
-          go test ./...
-      - name: 校验 tag 与 manifest 版本
-        shell: bash
-        run: |
-          set -euo pipefail
-          tag="${{ github.event.inputs.tag }}"
-          [ -n "$tag" ] || tag="$GITHUB_REF_NAME"
-          [[ "$tag" == v* ]] || tag="v$tag"
-          go run . manifest --out manifest.release.json
-          ver=$(python3 -c 'import json; print(json.load(open("manifest.release.json", encoding="utf-8"))["version"])')
-          rm -f manifest.release.json
-          [ "$tag" = "v$ver" ] || { echo "tag $tag 与 manifest v$ver 不符"; exit 1; }
-          echo "RELEASE_TAG=$tag" >> "$GITHUB_ENV"
-
-  # ---- 2. 六平台构建（每个平台一个 job，产物各自上传）----
+  # ---- 1. 六平台构建（每个平台一个 job，产物各自上传）----
+  #
+  # 注意：这里**不再有独立的 test job**。原因有两条，都是实测踩出来的：
+  #   ① tag↔版本一致性必须在构建后校验——入口不一定是模块根（chatgpt-cli 在 ./cmd/chatgpt），
+  #      `go run .` 在仓根会直接失败，把整个发布卡在门禁上；
+  #   ② 门禁若在 tag 之后才发现版本不符，tag 已经推出去了，重打还要删 tag，代价更高。
+  # vet/test 仍会在 ci.yml 里对每个 push 跑；发布前的一致性由 publish job 的
+  # 「校验产物齐备」步骤用 dist/manifest.json 判定（见下）。
   build:
-    needs: test
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -96,7 +76,7 @@ jobs:
 
   # ---- 2. 汇总发布 + 契约校验 + 注册表 PR ----
   publish:
-    needs: [test, build]
+    needs: [build]
     runs-on: ubuntu-latest
     env:
       # secrets 不能直接写在 step 的 if 里（if 不支持 secrets 上下文），先落到 env 再判空
