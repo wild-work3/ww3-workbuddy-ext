@@ -11,7 +11,7 @@ package wb
 import (
 	"net/http"
 
-	"wild-work3/workbuddy-ext/internal/protocol/cli"
+	"github.com/wild-work3/ww3-protocol/cli"
 )
 
 // Trace 上游请求/响应落盘器（main/Serve 里按开关注入）。

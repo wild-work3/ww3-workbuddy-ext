@@ -9,7 +9,7 @@ import (
 	"strings"
 	"time"
 
-	"wild-work3/workbuddy-ext/internal/protocol/meta"
+	"github.com/wild-work3/ww3-protocol/meta"
 )
 
 // 额度/签到（旧版 upstream/client.go getUserResource + checkin_activity.go）。

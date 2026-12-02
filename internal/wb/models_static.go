@@ -1,6 +1,6 @@
 package wb
 
-import "wild-work3/workbuddy-ext/internal/protocol/meta"
+import "github.com/wild-work3/ww3-protocol/meta"
 
 // brokenModels 实测不可用（400 code=11102 service info not found），
 // 一律从动态目录结果中剔除，避免出现在 /models 与费率面板。

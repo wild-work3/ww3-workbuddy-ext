@@ -6,7 +6,7 @@ import (
 	"net"
 	"strings"
 
-	"wild-work3/workbuddy-ext/internal/protocol/errkind"
+	"github.com/wild-work3/ww3-protocol/errkind"
 )
 
 // Error 携带统一错误分类（errkind.Kind），core 据此决定冷却/换号/降级。

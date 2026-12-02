@@ -10,8 +10,8 @@ import (
 	"strings"
 	"time"
 
-	"wild-work3/workbuddy-ext/internal/protocol/chat"
-	"wild-work3/workbuddy-ext/internal/protocol/errkind"
+	"github.com/wild-work3/ww3-protocol/chat"
+	"github.com/wild-work3/ww3-protocol/errkind"
 )
 
 // 上游对话流式（旧版 upstream/client.go ChatStream + sse.go 语义）。

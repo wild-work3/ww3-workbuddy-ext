@@ -6,9 +6,9 @@ import (
 	"fmt"
 	"time"
 
-	"wild-work3/workbuddy-ext/internal/protocol/chat"
-	"wild-work3/workbuddy-ext/internal/protocol/errkind"
-	"wild-work3/workbuddy-ext/internal/protocol/plugin"
+	"github.com/wild-work3/ww3-protocol/chat"
+	"github.com/wild-work3/ww3-protocol/errkind"
+	"github.com/wild-work3/ww3-protocol/plugin"
 	"wild-work3/workbuddy-ext/internal/wb"
 )
 

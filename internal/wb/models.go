@@ -7,7 +7,7 @@ import (
 	"net/http"
 	"strings"
 
-	"wild-work3/workbuddy-ext/internal/protocol/meta"
+	"github.com/wild-work3/ww3-protocol/meta"
 )
 
 // FetchModels 拉模型目录（旧版 upstream/client.go FetchModels + workbuddyai/models.go 合并版）。

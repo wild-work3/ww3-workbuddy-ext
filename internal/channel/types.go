@@ -1,8 +1,8 @@
 package channel
 
 import (
-	"wild-work3/workbuddy-ext/internal/protocol/errkind"
-	"wild-work3/workbuddy-ext/internal/protocol/jsonl"
+	"github.com/wild-work3/ww3-protocol/errkind"
+	"github.com/wild-work3/ww3-protocol/jsonl"
 )
 
 // Raw / Err 是 internal/protocol/jsonl 的类型别名：方法签名里出现十几次，
