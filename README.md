@@ -13,7 +13,7 @@ ww3 **WorkBuddy 双区渠道插件** —— 扫码登录（设备流 state 轮�
 
 ## 构建
 
-本仓**独立可构建**，自带 `internal/protocol/` 副本，不依赖 ww3 主仓、其他渠道插件或工作区脚本：
+本仓**独立可构建**，协议依赖是 `require github.com/wild-work3/ww3-protocol v1.2.0` + 提交的 `vendor/`（克隆即可离线构建），不依赖 ww3 主仓、其他渠道插件或工作区脚本：
 
 ```bash
 bash build.sh                              # → dist/workbuddy-ext.exe（本机平台）
